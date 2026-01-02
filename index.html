@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>個人任務記錄器 (Task Logger)</title>
+    <style>
+        :root {
+            --primary-color: #4A90E2;
+            --bg-color: #f4f4f9;
+            --card-bg: #ffffff;
+            --text-color: #333;
+            --danger-color: #e74c3c;
+            --success-color: #2ecc71;
+            --border-radius: 8px;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 600px;
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: var(--border-radius);
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+            color: var(--primary-color);
+        }
+
+        /* 輸入區塊 */
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 20px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid #eee;
+        }
+
+        input[type="text"], input[type="datetime-local"] {
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: var(--border-radius);
+            font-size: 16px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+
+        button {
+            cursor: pointer;
+            padding: 12px;
+            border: none;
+            border-radius: var(--border-radius);
+            font-size: 16px;
+            transition: opacity 0.2s;
+        }
+
+        button:active { opacity: 0.8; }
+
+        .btn-add { background-color: var(--primary-color); color: white; font-weight: bold; }
+        .btn-export { background-color: #6c757d; color: white; font-size: 0.9rem; padding: 8px 12px; }
+        .btn-toggle { background-color: transparent; border: 1px solid #ddd; color: #666; font-size: 0.9rem; padding: 8px 12px; }
+        
+        /* 控制列 */
+        .controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        /* 列表樣式 */
+        ul { list-style: none; padding: 0; margin: 0; }
+
+        .task-item {
+            background: #fff;
+            border: 1px solid #eee;
+            margin-bottom: 10px;
+            padding: 15px;
+            border-radius: var(--border-radius);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            position: relative;
+            transition: all 0.2s;
+        }
+
+        .task-item.priority-high { border-left: 4px solid var(--primary-color); }
+        
+        /* 拖曳時的樣式 */
+        .task-item.dragging {
+            opacity: 0.5;
+            background: #eef;
+        }
+
+        .task-main {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .task-content {
+            flex-grow: 1;
+            font-weight: 500;
+            word-break: break-all;
+        }
+
+        .task-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            font-size: 0.85rem;
+            color: #666;
+            margin-top: 5px;
+            align-items: center;
+        }
+
+        .meta-tag {
+            background: #f0f0f0;
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        .deadline-input {
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 2px 5px;
+            font-size: 0.8rem;
+            color: #555;
+        }
+
+        /* 完成狀態 */
+        .task-item.completed .task-content {
+            text-decoration: line-through;
+            color: #aaa;
+        }
+        .task-item.completed {
+            background-color: #f9f9f9;
+            display: none; /* 預設隱藏 */
+        }
+        .task-item.completed.show {
+            display: flex;
+        }
+
+        /* 按鈕群組 */
+        .action-btns {
+            display: flex;
+            gap: 5px;
+            margin-left: auto;
+        }
+
+        .btn-icon {
+            background: none;
+            border: 1px solid #eee;
+            padding: 5px 10px;
+            font-size: 1.2rem;
+            border-radius: 4px;
+            color: #666;
+        }
+
+        .btn-delete { color: var(--danger-color); border-color: #fadbd8; }
+        
+        /* Checkbox 樣式優化 */
+        input[type="checkbox"] {
+            transform: scale(1.3);
+            cursor: pointer;
+        }
+
+        /* 提醒視窗優化 */
+        .deadline-warning {
+            color: var(--danger-color);
+            font-weight: bold;
+            animation: flash 2s infinite;
+        }
+
+        @keyframes flash {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+
+        /* 手機版優化 */
+        @media (max-width: 480px) {
+            .task-meta { flex-direction: column; align-items: flex-start; }
+            .action-btns { width: 100%; justify-content: flex-end; margin-top: 10px; }
+            .btn-icon { padding: 8px 15px; } /* 手指好點擊 */
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>📝 任務記錄器</h1>
+    
+    <div class="input-group">
+        <input type="text" id="taskInput" placeholder="輸入任務內容...">
+        <input type="text" id="noteInput" placeholder="附註 (選填)">
+        <label style="font-size:0.9rem; color:#666;">設定 Deadline:</label>
+        <input type="datetime-local" id="deadlineInput">
+        <button class="btn-add" onclick="addTask()">新增任務</button>
+    </div>
+
+    <div class="controls">
+        <button class="btn-toggle" id="toggleBtn" onclick="toggleCompleted()">顯示已完成</button>
+        <button class="btn-export" onclick="exportData()">匯出備份</button>
+    </div>
+
+    <ul id="taskList">
+        </ul>
+</div>
+
+<script>
+    // --- 1. 資料管理 ---
+    let tasks = [];
+    const STORAGE_KEY = 'myTaskLogger_v1';
+    let showCompleted = false;
+
+    // 載入頁面時讀取資料
+    window.onload = function() {
+        const storedData = localStorage.getItem(STORAGE_KEY);
+        if (storedData) {
+            tasks = JSON.parse(storedData);
+        }
+        renderTasks();
+        // 啟動定時檢查
+        setInterval(checkDeadlines, 30000); // 每30秒檢查一次
+    };
+
+    // 儲存資料
+    function saveData() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+        renderTasks();
+    }
+
+    // --- 2. 任務操作 ---
+    
+    function addTask() {
+        const input = document.getElementById('taskInput');
+        const noteInput = document.getElementById('noteInput');
+        const deadlineInput = document.getElementById('deadlineInput');
+        
+        if (input.value.trim() === "") return alert("請輸入任務內容！");
+
+        const newTask = {
+            id: Date.now(),
+            text: input.value,
+            note: noteInput.value,
+            deadline: deadlineInput.value, // ISO String 格式
+            createdDate: new Date().toLocaleString('zh-TW', { hour12: false }),
+            completed: false,
+            alerted: false // 避免重複跳提醒
+        };
+
+        // 新任務預設加到最上面 (高重要性)
+        tasks.unshift(newTask);
+        
+        // 清空輸入框
+        input.value = "";
+        noteInput.value = "";
+        deadlineInput.value = "";
+        
+        saveData();
+    }
+
+    function toggleTask(id) {
+        const task = tasks.find(t => t.id === id);
+        if (task) {
+            task.completed = !task.completed;
+            saveData();
+        }
+    }
+
+    function deleteTask(id) {
+        if(confirm('確定要刪除這條任務嗎？')) {
+            tasks = tasks.filter(t => t.id !== id);
+            saveData();
+        }
+    }
+
+    function updateDeadline(id, newTime) {
+        const task = tasks.find(t => t.id === id);
+        if (task) {
+            task.deadline = newTime;
+            task.alerted = false; // 修改時間後重置提醒
+            saveData(); // 保存但不一定需要重繪整個列表，不過為了保險這裡會重繪
+        }
+    }
+
+    // --- 3. 排序功能 (重要性調整) ---
+    // 手機版使用按鈕，電腦版支援拖曳 (這裡實作簡單的陣列交換)
+
+    function moveTask(index, direction) {
+        // direction: -1 (上移), 1 (下移)
+        if (direction === -1 && index > 0) {
+            [tasks[index], tasks[index - 1]] = [tasks[index - 1], tasks[index]];
+        } else if (direction === 1 && index < tasks.length - 1) {
+            [tasks[index], tasks[index + 1]] = [tasks[index + 1], tasks[index]];
+        }
+        saveData();
+    }
+
+    // --- 4. 畫面渲染 ---
+
+    function renderTasks() {
+        const list = document.getElementById('taskList');
+        list.innerHTML = "";
+
+        tasks.forEach((task, index) => {
+            const li = document.createElement('li');
+            li.className = `task-item ${task.completed ? 'completed' : ''} ${showCompleted && task.completed ? 'show' : ''}`;
+            
+            // 檢查是否過期
+            const isOverdue = task.deadline && new Date(task.deadline) < new Date() && !task.completed;
+            const deadlineClass = isOverdue ? 'deadline-warning' : '';
+
+            li.innerHTML = `
+                <div class="task-main">
+                    <input type="checkbox" ${task.completed ? 'checked' : ''} onchange="toggleTask(${task.id})">
+                    <div class="task-content">${task.text}</div>
+                    
+                    <div class="action-btns">
+                        <button class="btn-icon" onclick="moveTask(${index}, -1)" title="重要性調高">▲</button>
+                        <button class="btn-icon" onclick="moveTask(${index}, 1)" title="重要性調低">▼</button>
+                        <button class="btn-icon btn-delete" onclick="deleteTask(${task.id})">×</button>
+                    </div>
+                </div>
+
+                <div class="task-meta">
+                    <span class="meta-tag">📅 建立: ${task.createdDate.split(' ')[0]}</span>
+                    ${task.note ? `<span class="meta-tag">📝 ${task.note}</span>` : ''}
+                    <div style="display:flex; align-items:center; gap:5px;">
+                        <span class="${deadlineClass}">⏳ 期限:</span>
+                        <input type="datetime-local" class="deadline-input" 
+                               value="${task.deadline}" 
+                               onchange="updateDeadline(${task.id}, this.value)">
+                    </div>
+                </div>
+            `;
+            
+            // 實作簡單的拖曳 (Desktop only optimization)
+            li.draggable = true;
+            li.ondragstart = (e) => { e.dataTransfer.setData('text/plain', index); li.classList.add('dragging'); };
+            li.ondragend = () => { li.classList.remove('dragging'); };
+            li.ondragover = (e) => { e.preventDefault(); }; // Allow drop
+            li.ondrop = (e) => {
+                e.preventDefault();
+                const fromIndex = e.dataTransfer.getData('text/plain');
+                const toIndex = index;
+                // 移動陣列元素
+                const element = tasks.splice(fromIndex, 1)[0];
+                tasks.splice(toIndex, 0, element);
+                saveData();
+            };
+
+            list.appendChild(li);
+        });
+
+        // 更新按鈕文字
+        document.getElementById('toggleBtn').innerText = showCompleted ? "隱藏已完成" : "顯示已完成";
+    }
+
+    function toggleCompleted() {
+        showCompleted = !showCompleted;
+        renderTasks();
+    }
+
+    // --- 5. 提醒與匯出 ---
+
+    function checkDeadlines() {
+        const now = new Date();
+        let hasAlert = false;
+        
+        tasks.forEach(task => {
+            if (task.deadline && !task.completed && !task.alerted) {
+                const deadlineTime = new Date(task.deadline);
+                if (now >= deadlineTime) {
+                    alert(`⚠️ 任務過期提醒：\n\n內容：${task.text}\n備註：${task.note || '無'}`);
+                    task.alerted = true; // 標記已提醒
+                    hasAlert = true;
+                }
+            }
+        });
+
+        if (hasAlert) saveData(); // 保存 alerted 狀態
+    }
+
+    function exportData() {
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(tasks, null, 2));
+        const downloadAnchorNode = document.createElement('a');
+        downloadAnchorNode.setAttribute("href", dataStr);
+        downloadAnchorNode.setAttribute("download", "tasks_backup_" + new Date().toISOString().slice(0,10) + ".json");
+        document.body.appendChild(downloadAnchorNode); // required for firefox
+        downloadAnchorNode.click();
+        downloadAnchorNode.remove();
+    }
+</script>
+
+</body>
+</html>
